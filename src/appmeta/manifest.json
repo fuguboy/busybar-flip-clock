@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "id": "app.fuguboy.busybar-flip-clock",
+  "name": "Flip Clock",
+  "version": "0.1.0",
+  "api_version": "27.12.0",
+  "description": "A split-flap clock: cards flip on the minute, 12- or 24-hour",
+  "author": "fuguboy"
+}

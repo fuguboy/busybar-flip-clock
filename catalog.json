@@ -1,0 +1,14 @@
+{
+  "category": "clocks",
+  "short_description": "A split-flap clock: cards flip on the minute, front and back, 12- or 24-hour.",
+  "description": "@CATALOG.md",
+  "changelog": "First release: three-frame card-fall minute turns on both displays, a blank leading card and AM/PM in 12-hour, a 12/24 setting saved on the bar plus a live OK-button flip, and a pixel-font engine tested glyph by glyph.",
+  "screenshots": [
+    "screenshots/front-1.png",
+    "screenshots/front-2.png"
+  ],
+  "back_screenshots": [
+    "screenshots/back-1.png",
+    "screenshots/back-2.png"
+  ]
+}

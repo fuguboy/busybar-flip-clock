@@ -1,0 +1,12 @@
+{
+  "format_version": 1,
+  "version": 1,
+  "fields": {
+    "use_24h": {
+      "type": "boolean",
+      "label": "24-hour clock",
+      "description": "Off shows 12-hour time with an AM/PM card. OK on the bar flips between the two for the current run.",
+      "default": true
+    }
+  }
+}
