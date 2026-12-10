@@ -2,7 +2,7 @@
   "category": "clocks",
   "short_description": "A split-flap clock: cards flip on the minute with a clack, front and back, 12- or 24-hour.",
   "description": "@CATALOG.md",
-  "changelog": "0.2.0: the card fall is now a continuous sweep — the old top tilts away dimming toward the hinge, the new top is revealed behind it, the card lands over the old bottom and lights up — with a clack from the speaker as it lands, and a setting to turn the sound off. 0.1.0: first release.",
+  "changelog": "0.2.1: the fall trimmed to three frames so it keeps a real flip's rhythm on the bar (~400 ms, one HTTP round trip per frame), a drain watchdog so a hung request can never freeze the clock, and the clack re-voiced for the bar's 0.8 W speaker: soft 5 ms attack, band-limited slap, no sub-300 Hz content. 0.2.0: continuous card fall and flip sound. 0.1.0: first release.",
   "screenshots": [
     "screenshots/front-1.png",
     "screenshots/front-2.png"

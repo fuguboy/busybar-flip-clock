@@ -25,9 +25,17 @@ const BACK_SAFE_W = BACK_W - 12;
 const FRONT_SCALE = 3;
 const BACK_SCALE = 9;
 
-/** The fall of one card: phase 0..1, sampled every FLIP_STEP_MS, then the landing frame. */
-const FLIP_PHASES = [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875] as const;
-const FLIP_STEP_MS = 75;
+/**
+ * The fall of one card, phase 0..1, one frame per HTTP round trip. Three sweep
+ * frames plus the landing: on the bar each frame is one ~100 ms request, so
+ * the whole fall runs ~400 ms — a real split-flap's rhythm. More frames than
+ * this read as slow on hardware, however fast the emulator draws them.
+ */
+const FLIP_PHASES = [0.28, 0.5, 0.78] as const;
+const FLIP_STEP_MS = 120;
+
+/** A draw that never settles must not freeze the clock: give up and keep drawing. */
+const DRAW_TIMEOUT_MS = 3000;
 
 /** How often to re-check the clock when nothing is due: cheap, and it survives a clock change. */
 const MAX_SLEEP_MS = 5000;
@@ -215,12 +223,12 @@ async function drain(): Promise<void> {
       if (pending.size > 0) {
         const batch = [...pending.values()];
         pending.clear();
-        await device.DisplayDraw({ application_name: APP, priority: PRIORITY, elements: batch as never });
+        await withWatchdog(device.DisplayDraw({ application_name: APP, priority: PRIORITY, elements: batch as never }));
         for (const e of batch) onScreen.add(String(e.id));
       }
       if (retiring.length > 0) {
         const ids = retiring.splice(0);
-        await device.DisplayClear({ application_name: APP, element_ids: ids } as never);
+        await withWatchdog(device.DisplayClear({ application_name: APP, element_ids: ids } as never));
         for (const id of ids) onScreen.delete(id);
       }
     }
@@ -229,6 +237,31 @@ async function drain(): Promise<void> {
     report(err);
   } finally {
     inFlight = false;
+  }
+}
+
+/**
+ * Race a device call against a watchdog. A request that never settles (the
+ * emulator can hang one mid-reinstall) must not freeze the app's drawing
+ * forever: it is abandoned, reported, and the loop moves on. The stray call
+ * may still land late — harmless, the next frame's element ids supersede it.
+ */
+async function withWatchdog(call: Promise<unknown>): Promise<void> {
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  try {
+    await Promise.race([
+      call,
+      new Promise<void>((resolve) => {
+        watchdog = setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, DRAW_TIMEOUT_MS);
+      }),
+    ]);
+    if (timedOut) report(new Error("a display request did not settle in time; drawing continues"));
+  } finally {
+    if (watchdog !== undefined) clearTimeout(watchdog);
   }
 }
 
