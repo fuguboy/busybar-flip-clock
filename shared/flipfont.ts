@@ -91,3 +91,79 @@ export function cardXpm(top: number, bottom: number, scale: number, color = "whi
 export function colonXpm(width: number, height: number, dot: number, color = "white"): string {
   return toXpm2(colonRows(width, height, dot), color);
 }
+
+/** Whether digit `d`'s glyph lights pixel (`row`, `col`) of its 3x5 grid. */
+function glyphLit(digit: number, row: number, col: number): boolean {
+  return digit >= 0 && GLYPHS[digit][row * 3 + col] === "#";
+}
+
+/**
+ * Colours of a flip frame: the standing cards lit, the falling card tilted
+ * away from the light and drawn at half brightness.
+ */
+const FLIP_COLOURS = [". c none", "# c white", "o c #808080"];
+
+/**
+ * One frame of a card falling from `old` to `new`, at `phase` 0..1. The card
+ * is hinged at the middle, so the fall has two halves:
+ *
+ * - phase < 0.5: the old top card tilts toward the viewer; its projection is a
+ *   dim band shrinking toward the hinge, the new top is revealed above it,
+ *   and the old bottom still stands below.
+ * - phase > 0.5: the card has swung past the hinge and is lying over the
+ *   bottom half; a dim band of the new bottom grows away from the hinge while
+ *   what is left of the old bottom shows beneath it.
+ *
+ * Phase 0.5 is the iconic half-state — new top, old bottom — and phase 1 is
+ * the card landed flat, which is just the settled card drawn bright.
+ */
+export function flipRows(oldDigit: number, newDigit: number, phase: number, scale: number): string[] {
+  const h = 5 * scale;
+  const w = 3 * scale;
+  const hinge = hingeRow(h);
+  const half = (h - 1) >> 1;
+  const p = phase <= 0 ? 0.0001 : phase >= 1 ? 0.9999 : phase;
+  const topBand = p < 0.5 ? Math.round(half * (1 - 2 * p)) : 0;
+  const bottomBand = p >= 0.5 ? Math.round(half * (2 * p - 1)) : 0;
+  const rows: string[] = [];
+  for (let y = 0; y < h; y++) {
+    let row = "";
+    for (let x = 0; x < w; x++) {
+      const gx = Math.floor(x / scale);
+      let lit = false;
+      let dim = false;
+      if (y < hinge) {
+        const j = y - (half - topBand);
+        if (j >= 0) {
+          // The falling old top, foreshortened into the band.
+          const sy = Math.floor((j * half) / topBand);
+          lit = glyphLit(oldDigit, Math.floor(sy / scale), gx);
+          dim = true;
+        } else {
+          // The new top, revealed behind the falling card.
+          lit = glyphLit(newDigit, Math.floor(y / scale), gx);
+        }
+      } else if (y > hinge) {
+        const j = y - (hinge + 1);
+        if (j < bottomBand) {
+          // The card's back — the new bottom — foreshortened into the band.
+          const sy = hinge + 1 + Math.floor((j * half) / bottomBand);
+          lit = glyphLit(newDigit, Math.floor(sy / scale), gx);
+          dim = true;
+        } else {
+          // The old bottom, still standing.
+          lit = glyphLit(oldDigit, Math.floor(y / scale), gx);
+        }
+      }
+      row += lit ? (dim ? "o" : "#") : ".";
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** One frame of a card fall, as one XPM2 bitmap (three colours: none, bright, dim). */
+export function flipXpm(oldDigit: number, newDigit: number, phase: number, scale: number): string {
+  const rows = flipRows(oldDigit, newDigit, phase, scale);
+  return ["! XPM2", `${rows[0].length} ${rows.length} 3 1`, ...FLIP_COLOURS, ...rows].join("\n");
+}

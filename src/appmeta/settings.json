@@ -7,6 +7,12 @@
       "label": "24-hour clock",
       "description": "Off shows 12-hour time with an AM/PM card. OK on the bar flips between the two for the current run.",
       "default": true
+    },
+    "flip_sound": {
+      "type": "boolean",
+      "label": "Flip sound",
+      "description": "A clack from the bar's speaker as the cards land.",
+      "default": true
     }
   }
 }

@@ -1,9 +1,10 @@
 # Flip Clock
 
 A split-flap clock for the [BUSY Bar](https://busy.app) — the minute turns like
-a real departures board: the top half of each card flips up first, the old
-bottom stands one step longer, the falling card blacks it out, and the new
-bottom snaps in.
+a real departures board: the old top card tilts away and shrinks toward the
+hinge while the new top is revealed behind it, the card sweeps down over the
+old bottom half, and lands bright as the new bottom, with a short clack from
+the bar's speaker as it lands.
 
 The front display carries four 9×15 cards with the hinge line cut through
 every digit; the back display carries the same clock at 27×45 with the date
@@ -41,6 +42,7 @@ back display settles with the midnight turn.
 Change them in the BUSY Bar's local web interface.
 
 - **24-hour clock**: off shows 12-hour time with an AM/PM card. Default: on.
+- **Flip sound**: a clack from the bar's speaker as the cards land. Default: on.
 
 ## Build and install
 

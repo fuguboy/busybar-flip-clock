@@ -7,9 +7,12 @@ back display, with the date underneath.
 - Front: four 9x15 cards with the hinge line cut through every digit, the
   colon straddling the hinge.
 - Back: the same clock at 27x45, a dim date line, and no network at all.
-- The minute turn is a three-frame card fall: the new top half is up at once,
-  the old bottom stands one step longer, the fallen card blacks it out, then
-  the new bottom snaps in. Cards that did not change are not sent.
+- The minute turn is a continuous card fall: the old top card tilts away as a
+  dim band shrinking toward the hinge, the new top is revealed behind it, the
+  card sweeps down over the old bottom half, and lands bright as the new
+  bottom. Cards that did not change are not sent.
+- As the card lands, the bar's speaker gives a short clack — a setting turns
+  it off.
 
 ## 12- or 24-hour
 

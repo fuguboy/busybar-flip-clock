@@ -1,7 +1,7 @@
 import { device } from "@shared/device";
 import manifest from "./appmeta/manifest.json";
 import { loadValues } from "@shared/settings";
-import { cardXpm, colonXpm } from "@shared/flipfont";
+import { cardXpm, colonXpm, flipXpm } from "@shared/flipfont";
 
 /** The name the app draws under; the device clears elements by this id. */
 const APP = manifest.id;
@@ -25,8 +25,9 @@ const BACK_SAFE_W = BACK_W - 12;
 const FRONT_SCALE = 3;
 const BACK_SCALE = 9;
 
-/** One animation step every 180 ms: new top up, card fallen, new bottom snapped in. */
-const FLIP_STEP_MS = 180;
+/** The fall of one card: phase 0..1, sampled every FLIP_STEP_MS, then the landing frame. */
+const FLIP_PHASES = [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875] as const;
+const FLIP_STEP_MS = 75;
 
 /** How often to re-check the clock when nothing is due: cheap, and it survives a clock change. */
 const MAX_SLEEP_MS = 5000;
@@ -104,7 +105,7 @@ function faceAt(now: number, use24: boolean): Face {
   };
 }
 
-function frontCard(i: number, top: number, bottom: number): Element {
+function frontCard(i: number, from: number, to: number, phase: number): Element {
   return {
     id: `f_d${i}`,
     type: "xpmbitmap",
@@ -112,11 +113,11 @@ function frontCard(i: number, top: number, bottom: number): Element {
     x: FRONT.xs[i],
     y: FRONT.y,
     align: "top_left",
-    data: cardXpm(top, bottom, FRONT.scale),
+    data: phase === 1 ? cardXpm(to, to, FRONT.scale) : flipXpm(from, to, phase, FRONT.scale),
   };
 }
 
-function backCard(i: number, top: number, bottom: number): Element {
+function backCard(i: number, from: number, to: number, phase: number): Element {
   return {
     id: `b_d${i}`,
     type: "xpmbitmap",
@@ -124,7 +125,7 @@ function backCard(i: number, top: number, bottom: number): Element {
     x: BACK.xs[i],
     y: BACK.y,
     align: "top_left",
-    data: cardXpm(top, bottom, BACK.scale),
+    data: phase === 1 ? cardXpm(to, to, BACK.scale) : flipXpm(from, to, phase, BACK.scale),
   };
 }
 
@@ -234,6 +235,9 @@ async function drain(): Promise<void> {
 /** The face believed settled on screen; the animation starts from here. */
 let shown: Face = { digits: [-1, -1, -1, -1], ampm: "", date: "" };
 let use24 = true;
+let soundOn = true;
+/** Set once the bar refused the clack: no point retrying — or logging — every minute. */
+let soundBroken = false;
 let stopped = false;
 let minuteTimer: ReturnType<typeof setTimeout> | undefined;
 let flipTimers: ReturnType<typeof setTimeout>[] = [];
@@ -263,12 +267,14 @@ function scheduleFlip(step: number, send: () => void): void {
 
 /**
  * Flip every card whose digit changed, hinge-down like a real flip clock: the
- * new top half is up at once, the old bottom stands one step longer, the fallen
- * card blacks it out, then the new bottom snaps in and AM/PM and the date
- * settle with it. All four cards turn in lockstep, so 09:59 -> 10:00 reads as
- * one movement. Cards that did not change are not sent at all.
+ * old top card tilts away as a dim band shrinking toward the hinge while the
+ * new top is revealed behind it; past the half, the card sweeps down over the
+ * old bottom and lands as the new bottom half, which lights up on the final
+ * frame — together with the clack, the AM/PM card and the date. All four cards
+ * turn in lockstep, so 09:59 -> 10:00 reads as one movement. Cards that did
+ * not change are not sent at all. `instant` skips the fall and settles at once.
  */
-function showFace(target: Face): void {
+function showFace(target: Face, instant = false): void {
   const changing: number[] = [];
   for (let i = 0; i < 4; i++) if (shown.digits[i] !== target.digits[i]) changing.push(i);
   const ampmChanged = shown.ampm !== target.ampm;
@@ -279,25 +285,36 @@ function showFace(target: Face): void {
   const from = shown.digits.slice();
   shown = { digits: target.digits.slice(), ampm: target.ampm, date: target.date };
 
-  for (let step = 0; step < 3; step++) {
+  const steps = instant ? [] : FLIP_PHASES;
+  for (let step = 0; step <= steps.length; step++) {
     const send = (): void => {
       if (stopped) return;
+      const settled = step === steps.length;
       const elements: Element[] = [];
       for (const i of changing) {
-        // step 0: new top over the old bottom; step 1: the fallen card covers the bottom;
-        // step 2: the new bottom snaps in.
-        const bottom = step === 0 ? from[i] : step === 1 ? -1 : target.digits[i];
-        elements.push(frontCard(i, target.digits[i], bottom));
-        elements.push(backCard(i, target.digits[i], bottom));
+        const phase = settled ? 1 : steps[step];
+        elements.push(frontCard(i, from[i], target.digits[i], phase));
+        elements.push(backCard(i, from[i], target.digits[i], phase));
       }
-      if (step === 2 && (ampmChanged || dateChanged)) {
-        elements.push(...faceExtras(target));
-        if (!target.ampm) drop("f_ampm");
+      if (settled) {
+        if (ampmChanged || dateChanged) {
+          elements.push(...faceExtras(target));
+          if (!target.ampm) drop("f_ampm");
+        }
+        // The clack lands with the card: one sound per turn, only when a card actually fell.
+        // Not at boot: `instant` settles without a fall, and a sound nothing moved for is a lie.
+        if (!instant && soundOn && !soundBroken && changing.length > 0) {
+          void device
+            .AudioPlay({ application_name: APP, path: "sounds/flip.snd" })
+            .catch((err) => {
+              soundBroken = true;
+              report(err);
+            });
+        }
       }
       submit(...elements);
     };
-    if (step === 0) send();
-    else scheduleFlip(step, send);
+    scheduleFlip(step, send);
   }
 }
 
@@ -355,10 +372,12 @@ function main(): void {
   void loadValues()
     .then((values) => {
       if (values && typeof values.use_24h === "boolean") use24 = values.use_24h;
+      if (values && typeof values.flip_sound === "boolean") soundOn = values.flip_sound;
     })
     .catch(report)
     .finally(() => {
       submit(...staticElements());
+      showFace(faceAt(Date.now(), use24), true); // boot: the time is simply there, no fall from blank cards
       tick();
     });
 }

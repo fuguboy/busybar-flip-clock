@@ -5,7 +5,7 @@
  *
  * Run with: node test/flipfont.test.mjs   (Node 24 strips the types from flipfont.ts)
  */
-import { GLYPHS, cardRows, colonRows, cardXpm } from "../shared/flipfont.ts";
+import { GLYPHS, cardRows, colonRows, cardXpm, flipRows } from "../shared/flipfont.ts";
 
 let checks = 0;
 const failures = [];
@@ -68,6 +68,52 @@ for (let hour = 0; hour < 24; hour++) {
     const digits = [Math.floor(hour / 10), hour % 10, Math.floor(minute / 10), minute % 10];
     for (const d of digits) {
       ok(cardXpm(d, d, 3).split("\n").length === 19, `face ${hour}:${minute} digit ${d} renders`);
+    }
+  }
+}
+
+// The card fall, phase by phase (scale 3: 9x15, hinge row 7, halves of 7 rows)
+{
+  const hinge = 7;
+  const oldFull = cardRows(3, 3, 3);
+  const newFull = cardRows(8, 8, 3);
+
+  // Phase 0.5: exactly the iconic half-state — new top, old bottom, hinge dark
+  const mid = flipRows(3, 8, 0.5, 3);
+  ok(mid.length === 15 && mid[0].length === 9, "flip frame is 9x15");
+  ok(mid.slice(0, hinge).join("") === newFull.slice(0, hinge).join(""), "phase 0.5 top half is the new digit's top");
+  ok(mid.slice(hinge + 1).join("") === oldFull.slice(hinge + 1).join(""), "phase 0.5 bottom half is the old digit's bottom");
+  ok(mid[hinge] === ".".repeat(9), "phase 0.5 hinge row is dark");
+
+  // Just started: the old digit still stands — its tilted top card dim, its bottom bright
+  const start = flipRows(3, 8, 0.0001, 3);
+  ok(start.slice(0, hinge).join("").replace(/o/g, "#") === oldFull.slice(0, hinge).join(""), "phase ~0 top half is the old digit, dimmed");
+  ok(!start.slice(0, hinge).join("").includes("#"), "phase ~0 top card is entirely dim");
+  ok(start.slice(hinge + 1).join("") === oldFull.slice(hinge + 1).join(""), "phase ~0 bottom half is the old digit, still bright");
+
+  // Almost landed: the new top bright, its landing bottom card dim
+  const end = flipRows(3, 8, 0.9999, 3);
+  ok(end.slice(0, hinge).join("") === newFull.slice(0, hinge).join(""), "phase ~1 top half is the new digit, bright");
+  ok(end.slice(hinge + 1).join("").replace(/o/g, "#") === newFull.slice(hinge + 1).join(""), "phase ~1 bottom half is the new digit, dimmed");
+  ok(!end.slice(hinge + 1).join("").includes("#"), "phase ~1 landing card is entirely dim");
+
+  // The sweep is motion: every phase differs from its neighbours, hinge always dark
+  const phases = [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875];
+  for (let i = 0; i < phases.length; i++) {
+    const f = flipRows(3, 8, phases[i], 3);
+    ok(f[hinge] === ".".repeat(9), `phase ${phases[i]} hinge row is dark`);
+    ok(f.every((r) => /^[#.o]{9}$/.test(r)), `phase ${phases[i]} uses only # . o`);
+    if (i > 0) {
+      const prev = flipRows(3, 8, phases[i - 1], 3);
+      ok(f.join("") !== prev.join(""), `phase ${phases[i]} differs from phase ${phases[i - 1]}`);
+    }
+  }
+
+  // Falling toward blank and out of blank never throws, and lands clean
+  for (const d of [-1, 0, 9]) {
+    for (const p of [0.125, 0.5, 0.875]) {
+      ok(flipRows(d, 5, p, 3).length === 15, `flip from ${d} at ${p} renders`);
+      ok(flipRows(5, d, p, 3).length === 15, `flip to ${d} at ${p} renders`);
     }
   }
 }
